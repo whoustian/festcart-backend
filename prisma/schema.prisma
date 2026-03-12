@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  RIDER
+  DRIVER
+  ADMIN
+}
+
+enum RideStatus {
+  REQUESTED
+  ACCEPTED
+  EN_ROUTE
+  ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  REFUNDED
+  FAILED
+}
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  passwordHash     String
+  name             String
+  role             UserRole
+  phone            String    @default("")
+  emailVerified    Boolean   @default(false)
+  avatarUrl        String?
+  stripeCustomerId String?   @unique
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  driverProfile DriverProfile?
+  ridesAsRider  Ride[]         @relation("RiderRides")
+  ridesAsDriver Ride[]         @relation("DriverRides")
+  sentMessages  ChatMessage[]
+  refreshTokens RefreshToken[]
+  ratings       Rating[]
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model DriverProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cartModel       String
+  cartCapacity    Int      @default(4)
+  cartPhotoUrl    String?
+  licensePlate    String?
+  verified        Boolean  @default(false)
+  isOnline        Boolean  @default(false)
+  currentLat      Float?
+  currentLng      Float?
+  rating          Float    @default(5.0)
+  totalRides      Int      @default(0)
+  totalEarnings   Float    @default(0)
+  stripeAccountId String?  @unique
+  payoutsEnabled  Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Ride {
+  id              String     @id @default(uuid())
+  riderId         String
+  rider           User       @relation("RiderRides", fields: [riderId], references: [id])
+  driverId        String?
+  driver          User?      @relation("DriverRides", fields: [driverId], references: [id])
+  pickupLat       Float
+  pickupLng       Float
+  pickupName      String
+  dropoffLat      Float
+  dropoffLng      Float
+  dropoffName     String
+  status          RideStatus @default(REQUESTED)
+  fare            Float
+  surgeMultiplier Float      @default(1.0)
+  distance        Float
+  estimatedTime   Int
+  commission      Float?
+  driverEarnings  Float?
+  tipAmount       Float      @default(0)
+  cancelledBy     String?
+  cancelReason    String?
+  createdAt       DateTime   @default(now())
+  acceptedAt      DateTime?
+  completedAt     DateTime?
+  updatedAt       DateTime   @updatedAt
+
+  payment  Payment?
+  messages ChatMessage[]
+  ratings  Rating[]
+
+  @@index([riderId])
+  @@index([driverId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Payment {
+  id                    String        @id @default(uuid())
+  rideId                String        @unique
+  ride                  Ride          @relation(fields: [rideId], references: [id])
+  amount                Int
+  currency              String        @default("usd")
+  status                PaymentStatus @default(PENDING)
+  stripePaymentIntentId String?       @unique
+  stripeTransferId      String?
+  commissionAmount      Int           @default(0)
+  driverPayoutAmount    Int           @default(0)
+  tipAmount             Int           @default(0)
+  refundedAmount        Int           @default(0)
+  refundReason          String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  rideId    String
+  ride      Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([rideId])
+}
+
+model Rating {
+  id        String   @id @default(uuid())
+  rideId    String
+  ride      Ride     @relation(fields: [rideId], references: [id])
+  raterId   String
+  rater     User     @relation(fields: [raterId], references: [id])
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([rideId, raterId])
+}
+
+model VenuePOI {
+  id      String @id @default(uuid())
+  name    String
+  lat     Float
+  lng     Float
+  type    String
+  venueId String
+  venue   Venue  @relation(fields: [venueId], references: [id])
+}
+
+model Venue {
+  id        String     @id @default(uuid())
+  name      String
+  centerLat Float
+  centerLng Float
+  radiusKm  Float
+  isActive  Boolean    @default(true)
+  pois      VenuePOI[]
+  createdAt DateTime   @default(now())
+}
